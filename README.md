@@ -6,13 +6,13 @@ If you love the raw performance, day-one model support, and custom forks of `lla
 - **Ollama** hiding your GGUF files in opaque blobs, lagging behind upstream releases, or blocking fine-grained flags, **or**
 - **Raw `llama.cpp`** forcing you to maintain dozens of handwritten `.bat` files, manually edit paths in INI files, and juggle DLLs across builds,
 
-`llama-manager` sits right in the middle: **transparent files, zero lock-in, full flag access, and just enough automation to make daily use effortless.**
+`llm-add` sits right in the middle: **transparent files, zero lock-in, full flag access, and just enough automation to make daily use effortless.**
 
 ---
 
-## Why Use `llama-manager`? (Ollama vs. Raw `llama.cpp` vs. `llm-add`)
+## Why Use `llm-add`? (Ollama vs. Raw `llama.cpp` vs. `llm-add`)
 
-| Capability | Ollama | Raw `llama.cpp` | `llama-manager` (`llm-add`) |
+| Capability | Ollama | Raw `llama.cpp` | `llm-add` (`llm-add`) |
 | :--- | :--- | :--- | :--- |
 | **Model Storage** | Opaque SHA-256 blobs in a managed store | Plain `.gguf` files anywhere | Clean, plain `.gguf` folders (`models/`, `mmproj/`, `mtp/`, `lora/`) — zero duplication |
 | **Day-One Models & Forks** | Wait for Ollama wrapper/engine updates | Full access (official builds, `pascallama`, custom builds) | Drop **any** `llama.cpp` build or fork into `llama/`, tag it, switch or roll back in one command |
@@ -207,7 +207,7 @@ llm-add --diag [OUT.zip] [--json]                   Bundle redacted config, logs
 
 - **Keep privilege levels consistent:** Start and stop `llama-server` under the same Windows user privilege level. If you launch the server from an elevated Administrator terminal, a standard-user `Stop Llama` shortcut cannot terminate it (`Access is denied` / exit code 1). Launch normally via `Start Llama` or a regular terminal.
 - **Exposing over LAN / Tailscale:** By default `config.json` binds to `0.0.0.0:9931`. On shared or untrusted networks, enable authentication with `llm-add --api-key generate` (or bind `host` to `127.0.0.1` / your Tailscale IP in `app\config.json`).
-- **Router mode required:** `llama-manager` launches `llama-server` with `--models-preset` and `--models-max 1`. Make sure your `llama.cpp` build or fork supports router mode.
+- **Router mode required:** `llm-add` launches `llama-server` with `--models-preset` and `--models-max 1`. Make sure your `llama.cpp` build or fork supports router mode.
 - **Need help or reporting a bug?** Double-click `app\collect-logs.bat` (or run `llm-add --diag`) and attach the generated `.zip` from `<Root>\diagnostics\` — your API key is automatically scrubbed from both `config.json` and log files.
 
 ---
@@ -222,6 +222,6 @@ It is intentionally modular and exposes a `--json` backend so the community can 
 
 ## Support the Project
 
-If `llama-manager` saved you time or finally let you move cleanly from Ollama to `llama.cpp`, tips are always appreciated (never required):
+If `llm-add` saved you time or finally let you move cleanly from Ollama to `llama.cpp`, tips are always appreciated (never required):
 
 👉 **Send a tip via PayPal:** [https://paypal.me/ShaDahpt](https://paypal.me/ShaDahpt)
