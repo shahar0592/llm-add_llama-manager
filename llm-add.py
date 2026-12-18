@@ -123,17 +123,23 @@ SAFE_KV_PAIRS = {("f16", "f16"), ("q8_0", "q8_0"), ("q4_0", "q4_0")}
 
 CUSTOM_OK = {"ctx-size", "n-gpu-layers", "parallel", "sleep-idle-seconds", "chat-template-kwargs",
              "threads", "threads-batch", "batch-size", "ubatch-size", "rope-scale", "yarn-orig-ctx",
-             "reasoning-budget", "cache-type-k", "cache-type-v", "fit-ctx", "fit-target"}
+             "reasoning-budget", "cache-type-k", "cache-type-v", "fit-ctx", "fit-target",
+             "load-mode", "lazy-mode", "cache-ram", "main-gpu", "image-min-tokens", "image-max-tokens",
+             "n-predict", "draft-max", "draft-min", "n-gpu-layers-draft", "prio", "poll"}
 INT_KEYS = {"ctx-size", "n-gpu-layers", "parallel", "sleep-idle-seconds", "top-k", "n-cpu-moe",
             "threads", "threads-batch", "batch-size", "ubatch-size", "yarn-orig-ctx",
-            "dry-allowed-length", "cache-reuse", "mirostat", "fit-ctx", "fit-target"}
-SIGNED_INT_KEYS = {"repeat-last-n", "dry-penalty-last-n", "reasoning-budget", "seed"}
+            "dry-allowed-length", "cache-reuse", "mirostat", "fit-ctx", "fit-target",
+            "main-gpu", "image-min-tokens", "image-max-tokens", "draft-max", "draft-min",
+            "n-gpu-layers-draft", "poll"}
+SIGNED_INT_KEYS = {"repeat-last-n", "dry-penalty-last-n", "reasoning-budget", "seed",
+                   "cache-ram", "n-predict", "prio"}
 FLOAT_KEYS = {"temp", "top-p", "min-p", "rope-scale", "repeat-penalty", "dry-multiplier", "dry-base",
               "xtc-probability", "xtc-threshold", "typical", "top-nsigma", "dynatemp-range",
               "dynatemp-exp", "mirostat-lr", "mirostat-ent", "yarn-ext-factor", "yarn-attn-factor",
-              "yarn-beta-fast", "yarn-beta-slow"}
+              "yarn-beta-fast", "yarn-beta-slow", "rope-freq-base", "rope-freq-scale", "draft-p-min"}
 SIGNED_FLOAT_KEYS = {"presence-penalty", "frequency-penalty"}
-PATH_KEYS = {"mmproj": "mmproj", "lora": "lora", "lora-scaled": "lora", "model-draft": "mtp", "mtp": "mtp"}
+PATH_KEYS = {"mmproj": "mmproj", "lora": "lora", "lora-scaled": "lora", "model-draft": "mtp", "mtp": "mtp",
+             "chat-template-file": "templates"}
 CHAT_TEMPLATE_KWARGS_CHOICES = [
     '{"enable_thinking":false}',
     '{"enable_thinking":true}',
@@ -2588,27 +2594,166 @@ def _list_typed_ggufs(kind: str) -> list:
     return sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() == ".gguf")
 
 
+CATEGORY_ORDER = (
+    "Core & Context",
+    "GPU, VRAM & MoE",
+    "Memory, Loading & CPU",
+    "Attachments & Vision",
+    "Reasoning & Templates",
+    "Sampling & Penalties",
+    "Context & RoPE / YaRN",
+    "Speculative & Embeddings",
+    "Device & Low-Level",
+    "Custom & Build Flags",
+)
+
+FLAG_CATEGORY = {
+    # Core & Context
+    "ctx-size": "Core & Context",
+    "parallel": "Core & Context",
+    "sleep-idle-seconds": "Core & Context",
+    "n-predict": "Core & Context",
+    # GPU, VRAM & MoE
+    "n-gpu-layers": "GPU, VRAM & MoE",
+    "tensor-split": "GPU, VRAM & MoE",
+    "split-mode": "GPU, VRAM & MoE",
+    "flash-attn": "GPU, VRAM & MoE",
+    "cache-type-k": "GPU, VRAM & MoE",
+    "cache-type-v": "GPU, VRAM & MoE",
+    "kv-offload": "GPU, VRAM & MoE",
+    "kv-unified": "GPU, VRAM & MoE",
+    "n-cpu-moe": "GPU, VRAM & MoE",
+    "override-tensor": "GPU, VRAM & MoE",
+    "op-offload": "GPU, VRAM & MoE",
+    "swa-full": "GPU, VRAM & MoE",
+    "cache-reuse": "GPU, VRAM & MoE",
+    "fit": "GPU, VRAM & MoE",
+    "fit-ctx": "GPU, VRAM & MoE",
+    "fit-target": "GPU, VRAM & MoE",
+    # Memory, Loading & CPU
+    "batch-size": "Memory, Loading & CPU",
+    "ubatch-size": "Memory, Loading & CPU",
+    "load-mode": "Memory, Loading & CPU",
+    "lazy-mode": "Memory, Loading & CPU",
+    "mmap": "Memory, Loading & CPU",
+    "mlock": "Memory, Loading & CPU",
+    "direct-io": "Memory, Loading & CPU",
+    "cache-ram": "Memory, Loading & CPU",
+    "warmup": "Memory, Loading & CPU",
+    "threads": "Memory, Loading & CPU",
+    "threads-batch": "Memory, Loading & CPU",
+    # Attachments & Vision
+    "mmproj": "Attachments & Vision",
+    "mmproj-offload": "Attachments & Vision",
+    "image-min-tokens": "Attachments & Vision",
+    "image-max-tokens": "Attachments & Vision",
+    "lora": "Attachments & Vision",
+    "lora-scaled": "Attachments & Vision",
+    "model-draft": "Attachments & Vision",
+    "mtp": "Attachments & Vision",
+    # Reasoning & Templates
+    "jinja": "Reasoning & Templates",
+    "chat-template-kwargs": "Reasoning & Templates",
+    "reasoning": "Reasoning & Templates",
+    "reasoning-format": "Reasoning & Templates",
+    "reasoning-budget": "Reasoning & Templates",
+    "chat-template": "Reasoning & Templates",
+    "chat-template-file": "Reasoning & Templates",
+    # Sampling & Penalties
+    "temp": "Sampling & Penalties",
+    "top-p": "Sampling & Penalties",
+    "top-k": "Sampling & Penalties",
+    "min-p": "Sampling & Penalties",
+    "dry-multiplier": "Sampling & Penalties",
+    "dry-base": "Sampling & Penalties",
+    "dry-allowed-length": "Sampling & Penalties",
+    "dry-penalty-last-n": "Sampling & Penalties",
+    "dry-sequence-breaker": "Sampling & Penalties",
+    "repeat-penalty": "Sampling & Penalties",
+    "repeat-last-n": "Sampling & Penalties",
+    "presence-penalty": "Sampling & Penalties",
+    "frequency-penalty": "Sampling & Penalties",
+    "xtc-probability": "Sampling & Penalties",
+    "xtc-threshold": "Sampling & Penalties",
+    "typical": "Sampling & Penalties",
+    "top-nsigma": "Sampling & Penalties",
+    "dynatemp-range": "Sampling & Penalties",
+    "dynatemp-exp": "Sampling & Penalties",
+    "mirostat": "Sampling & Penalties",
+    "mirostat-lr": "Sampling & Penalties",
+    "mirostat-ent": "Sampling & Penalties",
+    "samplers": "Sampling & Penalties",
+    "seed": "Sampling & Penalties",
+    # Context & RoPE / YaRN
+    "rope-scaling": "Context & RoPE / YaRN",
+    "rope-scale": "Context & RoPE / YaRN",
+    "yarn-orig-ctx": "Context & RoPE / YaRN",
+    "rope-freq-base": "Context & RoPE / YaRN",
+    "rope-freq-scale": "Context & RoPE / YaRN",
+    "yarn-ext-factor": "Context & RoPE / YaRN",
+    "yarn-attn-factor": "Context & RoPE / YaRN",
+    "yarn-beta-fast": "Context & RoPE / YaRN",
+    "yarn-beta-slow": "Context & RoPE / YaRN",
+    # Speculative & Embeddings
+    "draft-max": "Speculative & Embeddings",
+    "draft-min": "Speculative & Embeddings",
+    "draft-p-min": "Speculative & Embeddings",
+    "n-gpu-layers-draft": "Speculative & Embeddings",
+    "device-draft": "Speculative & Embeddings",
+    "embeddings": "Speculative & Embeddings",
+    "reranking": "Speculative & Embeddings",
+    "pooling": "Speculative & Embeddings",
+    # Device & Low-Level
+    "device": "Device & Low-Level",
+    "main-gpu": "Device & Low-Level",
+    "repack": "Device & Low-Level",
+    "numa": "Device & Low-Level",
+    "prio": "Device & Low-Level",
+    "poll": "Device & Low-Level",
+    "override-kv": "Device & Low-Level",
+    "check-tensors": "Device & Low-Level",
+}
+
+BOOL_NO_FLAGS = frozenset({
+    "kv-offload", "kv-unified", "mmap", "op-offload", "direct-io",
+    "warmup", "repack", "mmproj-offload", "swa-full",
+})
+
+
+def flag_supported(flags, key: str) -> bool:
+    """True if build supports --KEY (or --no-KEY for negated boolean flags); None flags = assume yes."""
+    if supported(flags, key):
+        return True
+    if key in BOOL_NO_FLAGS and supported(flags, f"no-{key}"):
+        return True
+    return False
+
+
+def setting_category(key: str) -> str:
+    return FLAG_CATEGORY.get(key, "Custom & Build Flags")
+
+
 def build_tiered_settings(meta: dict, flags, n_gpu: int, current=None, is_global: bool = False) -> dict:
     """Build the 3-tier settings schema (Basic -> Advanced -> Expert) for THIS model and build.
     Each setting tuple is: (key, label, kind, choices, hint).
     Returns {'basic': [...], 'advanced': [...], 'expert': [...], 'all_help': [...]}.
     - basic   : core daily-driver settings (minimal clutter on model setup).
-    - advanced: secondary build-supported flags (DRY, penalties, batch/threads, RoPE, mmproj/lora paths).
-    - expert  : ALL settings hidden by GGUF/GPU/global heuristics + any existing custom keys in `current`,
-                plus `all_help` listing every remaining flag exposed by `llama-server --help`."""
+    - advanced: secondary build-supported flags (attachments, GPU/MoE, memory/CPU, RoPE, reasoning, sampling).
+    - expert  : deep hardware/testing flags + ALL settings hidden by GGUF/GPU/build heuristics + any existing
+                custom keys in `current`, plus `all_help` listing every remaining flag from `llama-server --help`."""
     cur = current or {}
 
     def has(key):
-        return supported(flags, key)
+        return flag_supported(flags, key)
 
     ctx_max = meta.get("ctx_train") or 262144
     ctx_choices = [str(c) for c in CTX_STEPS if c <= ctx_max]
     if str(ctx_max) not in ctx_choices:
         ctx_choices.append(str(ctx_max))
-    ctx_label = f"context window (model max {ctx_max})" if meta.get("ctx_train") else "context window"
+    ctx_label = f"context window (max {ctx_max})" if meta.get("ctx_train") else "context window"
 
     blocks = meta.get("blocks")
-    note = f"model has {blocks} layers" if blocks else "layer count unknown"
+    note = f"{blocks} layers" if blocks else "layers unknown"
     ngl = ["999"]
     for d in (2, 4, 8):
         if blocks and blocks - d > 0 and str(blocks - d) not in ngl:
@@ -2617,7 +2762,7 @@ def build_tiered_settings(meta: dict, flags, n_gpu: int, current=None, is_global
 
     kvt_basic = list(KV_TYPES) + (["q5_0", "iq4_nl"] if fa_all_quants() is True else [])
     phys, logical = cpu_info()
-    cpu_note = f"this CPU: {phys} physical cores / {logical} threads"
+    cpu_note = f"{phys}c/{logical}t"
     tpl = meta.get("template") or ""
     experts = meta.get("experts") or 0
     ctx_train = meta.get("ctx_train")
@@ -2630,7 +2775,7 @@ def build_tiered_settings(meta: dict, flags, n_gpu: int, current=None, is_global
              "slows generation (MoE models: prefer n-cpu-moe)")
     s_tsplit = ("tensor-split", f"split across {max(n_gpu, 2)} GPUs", "text", None,
                 "e.g. 35,30 (also accepts 35:30 or 35 30): balance VRAM between cards")
-    s_smode = ("split-mode", "how to split the model across GPUs (-sm)", "choice", ["layer", "row", "none"],
+    s_smode = ("split-mode", "GPU split mode (-sm)", "choice", ["layer", "row", "none"],
                "layer = default (whole layers per GPU); row = split each matrix (usually slower "
                "without NVLink); none = a single GPU")
     s_fa = ("flash-attn", "flash attention", "choice", ["on", "off", "auto"],
@@ -2641,18 +2786,18 @@ def build_tiered_settings(meta: dict, flags, n_gpu: int, current=None, is_global
     s_kvv = ("cache-type-v", "KV cache type (V)", "choice", kvt_basic,
              "needs flash-attn on; q4_0 hurts quality more; keep K and V the same type unless "
              "your build has FA_ALL_QUANTS")
-    s_kvo = ("kv-offload", "KV cache on the GPU (false = keep it in RAM, i.e. -nkvo)", "choice",
+    s_kvo = ("kv-offload", "KV cache on GPU (false = RAM)", "choice",
              ["true", "false"],
              "false frees VRAM for a huge context, but attention then runs on the CPU "
              "and slows down as the context fills")
-    s_moe = ("n-cpu-moe", f"MoE layers with experts on CPU (0-{blocks or '?'})", "text", None,
-             (f"MoE model ({experts} experts): keeps expert weights of N layers in RAM"
-              if experts else "keeps MoE expert weights of N layers in RAM (override even if GGUF did not report experts)"))
+    s_moe = ("n-cpu-moe", f"MoE layers on CPU (0-{blocks or '?'})", "text", None,
+             (f"MoE model ({experts} experts): exact number of MoE layers whose experts stay on CPU"
+              if experts else "exact number of MoE layers whose experts stay on CPU (fine-grained VRAM control)"))
     s_par = ("parallel", "parallel slots", "choice", ["1", "2", "4"],
              "context is split between slots; 1 for a single user")
-    s_jinja = ("jinja", "use the model's jinja chat template", "choice", ["true", "false"],
+    s_jinja = ("jinja", "use model jinja chat template", "choice", ["true", "false"],
                "needed for tool calling and reasoning templates")
-    s_ctk = ("chat-template-kwargs", "Chat Template Kwargs (Reasoning & Thinking)", "choice",
+    s_ctk = ("chat-template-kwargs", "template kwargs (thinking/effort)", "choice",
              list(CHAT_TEMPLATE_KWARGS_CHOICES),
              "Select reasoning effort or thinking mode for the model template")
     s_idle = ("sleep-idle-seconds", "unload after idle seconds", "choice",
@@ -2684,14 +2829,13 @@ def build_tiered_settings(meta: dict, flags, n_gpu: int, current=None, is_global
         basic.append(s_kvv)
     else:
         expert.append(s_kvv)
-    if has("kv-offload") or has("no-kv-offload"):
+    if has("kv-offload"):
         basic.append(s_kvo)
     else:
         expert.append(s_kvo)
-    if has("n-cpu-moe"):
-        (basic if (experts or "n-cpu-moe" in cur) else expert).append(s_moe)
-    else:
-        expert.append(s_moe)
+    moe_in_basic = has("n-cpu-moe") and bool(experts or "n-cpu-moe" in cur)
+    if moe_in_basic:
+        basic.append(s_moe)
     if has("parallel"):
         basic.append(s_par)
     else:
@@ -2723,121 +2867,203 @@ def build_tiered_settings(meta: dict, flags, n_gpu: int, current=None, is_global
         else:
             expert.append(item)
 
-    # File attachments (mmproj, lora, lora-scaled, draft/mtp) - manual full-path paste or pick from folder
-    add_adv(("mmproj", "mmproj file (vision / audio projector path)", "path", "mmproj",
+    # Attachments & Vision (mmproj, lora, draft/mtp)
+    add_adv(("mmproj", "mmproj file (vision/audio)", "path", "mmproj",
              "Pick from mmproj/ or paste full path to a .gguf projector (quotes are stripped automatically)"),
             cond=not is_global)
+    add_adv(("mmproj-offload", "offload mmproj to GPU", "choice", ["true", "false"],
+             "false keeps mmproj on CPU (frees significant VRAM on 8GB-16GB GPUs with F16 projectors)"))
+    add_adv(("image-min-tokens", "vision image min tokens", "choice", ["256", "512", "1024", "2048"],
+             "minimum token budget per image for multimodal models (e.g. Qwen VL / Gemma 4)"))
+    add_adv(("image-max-tokens", "vision image max tokens", "choice", ["1024", "2048", "4096", "8192"],
+             "maximum token budget per image for multimodal models (controls vision VRAM & detail)"))
     add_adv(("lora", "LoRA adapter path(s)", "path", "lora",
              "Pick from lora/ or paste full path (comma-separated for multiple LoRAs)"),
             cond=not is_global)
-    if has("lora-scaled") or "lora-scaled" in cur:
-        add_adv(("lora-scaled", "LoRA adapter with scale (path:scale)", "path", "lora",
-                 "Pick from lora/ or paste full path:scale, e.g. D:/local-ai/lora/style.gguf:0.8"),
-                cond=not is_global)
-    if has("model-draft") or "model-draft" in cur:
-        add_adv(("model-draft", "draft / speculative model path", "path", "mtp",
-                 "Pick from mtp/ or paste full path to a draft .gguf model"),
-                cond=not is_global)
-    if has("mtp") or "mtp" in cur:
-        add_adv(("mtp", "MTP file path", "path", "mtp",
-                 "Pick from mtp/ or paste full path to an MTP .gguf file"),
-                cond=not is_global)
+    add_adv(("lora-scaled", "LoRA with scale (path:scale)", "path", "lora",
+             "Pick from lora/ or paste full path:scale, e.g. D:/local-ai/lora/style.gguf:0.8"),
+            cond=not is_global)
+    add_adv(("model-draft", "draft / speculative model path", "path", "mtp",
+             "Pick from mtp/ or paste full path to a draft .gguf model"),
+            cond=not is_global)
+    add_adv(("mtp", "MTP file path", "path", "mtp",
+             "Pick from mtp/ or paste full path to an MTP .gguf file"),
+            cond=not is_global)
 
-    # Performance, memory & CPU threading
+    # GPU, VRAM & MoE
+    if not moe_in_basic:
+        add_adv(s_moe)
+    add_adv(("override-tensor", "override tensor device (-ot)", "text", None,
+             "regex=device, e.g. \\.ffn_.*_exps\\.=CPU (comma-separated for multiple rules)"))
+    add_adv(("op-offload", "offload host tensor ops to GPU", "choice", ["true", "false"],
+             "controls offloading host tensor operations to GPU; worth testing on hybrid CPU/GPU MoE setups"))
+    add_adv(("cache-reuse", "KV cache reuse min chunk", "text", None,
+             "min chunk size to reuse KV cache via shifting (0 = disabled)"))
+    add_adv(("swa-full", "full-size SWA cache", "choice", ["true", "false"],
+             "use full-size sliding-window attention cache (uses more VRAM, improves prompt reuse)"))
+    add_adv(("kv-unified", "unified KV buffer across slots", "choice", ["true", "false"],
+             "share a single unified KV buffer across parallel slots"))
+    add_adv(("fit", "auto-fit model & ctx to VRAM", "choice", ["on", "off"],
+             "automatically adjust parameters to fit available device memory"))
+    add_adv(("fit-ctx", "auto-fit minimum context size", "choice", ["4096", "8192", "16384", "32768"],
+             "minimum context size target when --fit is enabled"))
+    add_adv(("fit-target", "auto-fit VRAM headroom (MiB)", "choice", ["512", "1024", "2048"],
+             "target free memory margin per device in MiB when --fit is enabled"))
+
+    # Memory, Loading & CPU
     add_adv(("batch-size", "logical batch size (-b)", "choice", ["256", "512", "1024", "2048"],
              "max tokens submitted at once while reading the prompt (default 2048)"))
     add_adv(("ubatch-size", "physical micro-batch (-ub)", "choice", ["64", "128", "256", "512"],
              "mainly sets the GPU compute buffer: smaller frees VRAM, slows prompt processing (default 512)"))
-    if has("load-mode") or "load-mode" in cur:
-        add_adv(("load-mode", "model load mode (-lm: mmap / mlock / none)", "choice",
-                 ["auto", "none", "mmap", "mlock", "mmap+mlock", "dio"],
-                 "none = best with CPU/MoE offload; mmap = default; mlock = keep in RAM without swap"))
-    add_adv(("mmap", "memory-map the model file (false = --no-mmap)", "choice", ["true", "false"],
-             "false reads the whole file into RAM first: slower start, avoids page-cache stalls; true (default) maps lazily"),
-            cond=(has("mmap") or has("no-mmap") or "mmap" in cur))
-    add_adv(("mlock", "lock model in RAM (--mlock)", "choice", ["true", "false"],
+    add_adv(("load-mode", "model load mode (-lm)", "choice",
+             ["auto", "none", "mmap", "mlock", "mmap+mlock", "dio"],
+             "none = best with CPU/MoE offload; mmap = default; mlock = keep in RAM without swap"))
+    add_adv(("lazy-mode", "lazy loading mode", "choice",
+             ["true", "false", "on", "off", "auto"],
+             "defer tensor loading until needed (build/fork-dependent; choose custom... for other values)"))
+    add_adv(("mmap", "memory-map model file", "choice", ["true", "false"],
+             "false (--no-mmap) reads whole file into RAM first: slower start, avoids page-cache stalls; true maps lazily"))
+    add_adv(("mlock", "lock model in RAM", "choice", ["true", "false"],
              "forces system to keep model in RAM rather than swapping to disk"))
-    add_adv(("threads", f"CPU threads for generation ({cpu_note})", "choice",
+    add_adv(("direct-io", "direct disk I/O (bypass cache)", "choice", ["true", "false"],
+             "use direct I/O when loading weights, bypassing OS page cache"))
+    add_adv(("cache-ram", "prompt cache RAM limit (MiB)", "choice", ["-1", "0", "2048", "4096", "8192", "16384"],
+             "-1 = unlimited, 0 = disabled, N = max RAM in MiB for prompt/KV caching"))
+    add_adv(("warmup", "run warmup pass on load", "choice", ["true", "false"],
+             "false (--no-warmup) speeds up model switching in router mode"))
+    add_adv(("threads", f"CPU gen threads ({cpu_note})", "choice",
              [str(o) for o in sorted({max(1, phys - 1), phys, logical})],
              "matters only for work done on the CPU (n-cpu-moe, or partial GPU offload); usually = physical cores"))
-    add_adv(("threads-batch", f"CPU threads for prompt processing ({cpu_note})", "choice",
+    add_adv(("threads-batch", f"CPU prompt threads ({cpu_note})", "choice",
              [str(o) for o in sorted({phys, logical})],
              "used while reading the prompt; little effect when everything runs on the GPU"))
-    add_adv(("cache-reuse", "KV cache reuse min chunk size", "text", None,
-             "min chunk size to reuse KV cache via shifting (0 = disabled)"))
-    add_adv(("swa-full", "full-size SWA cache", "choice", ["true", "false"],
-             "use full-size sliding-window attention cache (uses more VRAM, improves prompt reuse)"))
-    add_adv(("fit", "auto-fit model & context to free VRAM", "choice", ["on", "off"],
-             "automatically adjust parameters to fit available device memory"))
-    add_adv(("fit-ctx", "auto-fit minimum context size", "choice", ["4096", "8192", "16384", "32768"],
-             "minimum context size target when --fit is enabled"))
-    add_adv(("fit-target", "auto-fit VRAM headroom margin (MiB)", "choice", ["512", "1024", "2048"],
-             "target free memory margin per device in MiB when --fit is enabled"))
 
-    # RoPE / YaRN context extension (in Advanced when stretching ctx is plausible; always in Expert)
-    stretch_ok = bool(ctx_train and ctx_train < 262144)
-    add_adv(("rope-scaling", "RoPE scaling (beyond trained context)", "choice", ["yarn", "linear", "none"],
-             "use yarn together with rope-scale and yarn-orig-ctx"),
-            cond=(stretch_ok or "rope-scaling" in cur))
-    add_adv(("rope-scale", "RoPE scale factor (4 = 4x trained context)", "choice", ["2", "4", "8"],
-             "e.g. 32K trained -> 128K needs 4"),
-            cond=(stretch_ok or "rope-scale" in cur))
-    add_adv(("yarn-orig-ctx", "YaRN original (trained) context", "choice",
-             ([str(ctx_train)] if ctx_train else ["32768", "65536", "131072"]),
-             "set to the context length the model was trained on"),
-            cond=(stretch_ok or "yarn-orig-ctx" in cur))
-
-    # Reasoning & chat template overrides
+    # Reasoning & Chat Templates
+    add_adv(("reasoning", "enable reasoning/thinking", "choice", ["on", "off", "auto"],
+             "direct switch for reasoning/thinking output in newer llama.cpp builds"))
     add_adv(("reasoning-format", "reasoning parser format", "choice", ["auto", "deepseek", "none"],
              "extracts thinking/reasoning blocks into separate API field (deepseek / auto / none)"))
     add_adv(("reasoning-budget", "reasoning token budget", "choice", ["-1", "0", "1024", "4096", "8192"],
              "-1 = unlimited thinking, 0 = disable thinking, N = max reasoning tokens"))
-    add_adv(("chat-template", "override built-in chat template name", "text", None,
+    add_adv(("chat-template", "built-in chat template name", "text", None,
              "force a built-in template name (e.g. chatml, llama3) instead of the GGUF template"))
+    add_adv(("chat-template-file", "external .jinja template file", "text", None,
+             "full path to a custom .jinja chat template file for testing templates without modifying the GGUF"))
 
-    # DRY sampling & repetition / advanced samplers
-    add_adv(("dry-multiplier", "DRY repetition penalty multiplier", "text", None,
+    # Context & RoPE / YaRN (in Advanced when stretching ctx is plausible; always in Expert)
+    stretch_ok = bool(ctx_train and ctx_train < 262144)
+    add_adv(("rope-scaling", "RoPE scaling mode", "choice", ["yarn", "linear", "none"],
+             "use yarn together with rope-scale and yarn-orig-ctx"),
+            cond=(stretch_ok or "rope-scaling" in cur))
+    add_adv(("rope-scale", "RoPE scale factor", "choice", ["2", "4", "8"],
+             "e.g. 32K trained -> 128K needs 4"),
+            cond=(stretch_ok or "rope-scale" in cur))
+    add_adv(("yarn-orig-ctx", "YaRN original trained ctx", "choice",
+             ([str(ctx_train)] if ctx_train else ["32768", "65536", "131072"]),
+             "set to the context length the model was trained on"),
+            cond=(stretch_ok or "yarn-orig-ctx" in cur))
+
+    # Sampling & Penalties
+    add_adv(("dry-multiplier", "DRY penalty multiplier", "text", None,
              "0.0 = disabled; try 0.8 to reduce repetitive loops without hurting coherence"))
     add_adv(("dry-base", "DRY exponential base", "text", None,
              "default 1.75; penalty grows as multiplier * base^(length - allowed_length)"))
     add_adv(("dry-allowed-length", "DRY allowed repeat length", "text", None,
              "default 2; sequences up to this length are not penalized by DRY"))
-    add_adv(("dry-penalty-last-n", "DRY lookback tokens (-1 = ctx size)", "text", None,
+    add_adv(("dry-penalty-last-n", "DRY lookback tokens", "text", None,
              "how many recent tokens DRY scans (-1 = full context, 0 = disabled)"))
     add_adv(("dry-sequence-breaker", "DRY sequence breaker", "text", None,
-             'token/string that breaks DRY repeat matching (e.g. "\n" or "none")'))
+             'token/string that breaks DRY repeat matching (e.g. "\\n" or "none")'))
     add_adv(("repeat-penalty", "repeat penalty", "text", None,
              "1.0 = disabled; typical 1.05 - 1.15"))
-    add_adv(("repeat-last-n", "repeat penalty lookback tokens", "text", None,
+    add_adv(("repeat-last-n", "repeat lookback tokens", "text", None,
              "default 64; 0 = disabled, -1 = full context"))
     add_adv(("presence-penalty", "presence penalty", "text", None,
              "0.0 = disabled; positive discourages repeating already-seen tokens"))
     add_adv(("frequency-penalty", "frequency penalty", "text", None,
              "0.0 = disabled; scales penalty by how often a token appeared"))
     add_adv(("xtc-probability", "XTC sampler probability", "text", None,
-             "0.0 = disabled; e.g. 0.1 - 0.5 for more creative/less clichéd text"))
+             "0.0 = disabled; e.g. 0.1 - 0.5 for more creative/less cliched text"))
     add_adv(("xtc-threshold", "XTC sampler threshold", "text", None,
              "default 0.1; tokens above this probability are eligible for XTC removal"))
-    add_adv(("typical", "locally typical sampling (typical-p)", "text", None,
+    add_adv(("typical", "locally typical (typical-p)", "text", None,
              "1.0 = disabled; e.g. 0.95"))
     add_adv(("top-nsigma", "top-n-sigma sampling", "text", None,
              "0.0 or negative = disabled; e.g. 1.0 - 2.0"))
-    add_adv(("dynatemp-range", "dynamic temperature range", "text", None,
+    add_adv(("dynatemp-range", "dynamic temp range", "text", None,
              "0.0 = disabled; varies temp around base temp based on entropy"))
-    add_adv(("dynatemp-exp", "dynamic temperature exponent", "text", None,
+    add_adv(("dynatemp-exp", "dynamic temp exponent", "text", None,
              "default 1.0; controls dynamic temperature curve"))
-    add_adv(("mirostat", "Mirostat sampling mode (0/1/2)", "choice", ["0", "1", "2"],
+    add_adv(("mirostat", "Mirostat mode (0/1/2)", "choice", ["0", "1", "2"],
              "0 = disabled, 1 = Mirostat, 2 = Mirostat 2.0"))
     add_adv(("mirostat-lr", "Mirostat learning rate (eta)", "text", None, "default 0.1"))
     add_adv(("mirostat-ent", "Mirostat target entropy (tau)", "text", None, "default 5.0"))
+    add_adv(("samplers", "sampler chain order", "text", None,
+             "semicolon-separated sampler order, e.g. top_k;typ_p;top_p;min_p;temperature"))
+    add_adv(("n-predict", "default max output tokens (-n)", "choice", ["-1", "512", "1024", "2048", "4096", "8192"],
+             "-1 = unlimited; caps generation length per request if client does not specify one"))
     add_adv(("seed", "RNG seed (-1 = random)", "text", None, "fixed integer for reproducible output, -1 = random"))
 
     # ---------------- Tier 3: EXPERT ----------------
+    # Deep device/hardware, model diagnostics, low-level YaRN, speculative tuning & embeddings/rerank.
+    expert_only = [
+        # Device & Low-Level
+        ("device", "compute device(s) (-dev)", "text", None,
+         "comma-separated devices (run llama-server --list-devices; e.g. CUDA0 / CUDA0,CUDA1 / none)"),
+        ("main-gpu", "primary GPU index (-mg)", "choice", ["0", "1", "2", "3"],
+         "GPU index used for scratch/small tensors and single-GPU mode"),
+        ("repack", "CPU weight repacking", "choice", ["true", "false"],
+         "enable/disable online CPU weight repacking for faster SIMD matmul"),
+        ("numa", "NUMA memory strategy", "choice", ["distribute", "isolate", "numactl"],
+         "multi-socket CPU memory optimization (leave unset on single-socket desktops)"),
+        ("prio", "process/thread priority", "choice", ["-1", "0", "1", "2", "3"],
+         "-1 = low, 0 = normal, 1 = medium, 2 = high, 3 = realtime"),
+        ("poll", "CPU busy-wait polling (0-100)", "choice", ["0", "50", "100"],
+         "0 = low CPU idle usage, 50 = default, 100 = lowest latency"),
+        ("override-kv", "override GGUF metadata (-kv)", "text", None,
+         "key=type:value (e.g. llama.context_length=int:65536) to test metadata tweaks without repacking"),
+        ("check-tensors", "verify tensor data on load", "choice", ["true", "false"],
+         "validate GGUF tensor integrity at load time (helpful to catch corrupt/bad quants)"),
+        # Low-Level RoPE / YaRN
+        ("rope-freq-base", "RoPE base frequency", "text", None,
+         "override RoPE theta base frequency (0 = from model GGUF)"),
+        ("rope-freq-scale", "RoPE frequency scale", "text", None,
+         "reciprocal of context extension factor (alternative to rope-scale)"),
+        ("yarn-ext-factor", "YaRN extrapolation factor", "text", None,
+         "YaRN extrapolation mix factor (-1.0 = default/auto)"),
+        ("yarn-attn-factor", "YaRN attention factor", "text", None,
+         "YaRN attention magnitude scaling factor (default 1.0)"),
+        ("yarn-beta-fast", "YaRN beta fast", "text", None,
+         "YaRN low-correction dimension (default 32.0)"),
+        ("yarn-beta-slow", "YaRN beta slow", "text", None,
+         "YaRN high-correction dimension (default 1.0)"),
+        # Speculative Decoding Tuning
+        ("draft-max", "speculative max draft tokens", "choice", ["4", "8", "16", "32"],
+         "max tokens drafted per step when model-draft is set (default 16)"),
+        ("draft-min", "speculative min draft tokens", "choice", ["0", "1", "2", "4"],
+         "minimum draft tokens per speculative step"),
+        ("draft-p-min", "speculative min probability", "text", None,
+         "minimum draft token probability threshold (e.g. 0.75)"),
+        ("n-gpu-layers-draft", "draft model GPU layers", "choice", ["999", "0"],
+         "number of layers of the draft model to offload to GPU"),
+        ("device-draft", "draft model compute device(s)", "text", None,
+         "device(s) for the draft model (e.g. CUDA0 / CUDA1 / none)"),
+        # Embeddings & Reranking
+        ("embeddings", "enable embeddings mode", "choice", ["true", "false"],
+         "serve this model for /v1/embeddings requests"),
+        ("reranking", "enable reranking mode", "choice", ["true", "false"],
+         "serve this model for /v1/rerank requests (e.g. BGE/Qwen rerankers)"),
+        ("pooling", "embeddings pooling type", "choice", ["none", "mean", "cls", "last", "rank"],
+         "pooling strategy for embedding/reranking models"),
+    ]
+    existing_exp_keys = {item[0] for item in expert}
+    expert = [it for it in expert_only if it[0] not in existing_exp_keys] + expert
+
     # Include any extra keys already present in `current` so they can always be edited or unset in Expert.
     curated_keys = {item[0] for item in basic} | {item[0] for item in advanced} | {item[0] for item in expert}
     for k in sorted(cur):
         if k != "model" and k not in curated_keys:
-            expert.append((k, f"--{k}  (custom / build flag)", "expert_raw", None,
+            expert.append((k, f"--{k} (custom/build)", "expert_raw", None,
                            "Existing INI key (leave empty to unset; use true/false for boolean flags)"))
             curated_keys.add(k)
 
@@ -2851,7 +3077,6 @@ def build_tiered_settings(meta: dict, flags, n_gpu: int, current=None, is_global
             all_help.append(k)
 
     return {"basic": basic, "advanced": advanced, "expert": expert, "all_help": all_help}
-
 
 def build_settings(meta: dict, flags, n_gpu: int):
     """Compatibility wrapper returning Basic + Advanced settings list."""
@@ -2974,7 +3199,54 @@ def _prompt_setting_edit(q, item, current: dict, meta: dict, base: dict):
             print(f"  ! {w}")
 
 
-def _browse_help_flags(q, all_help: list, current: dict):
+def _tui_style(q):
+    """Build a prompt_toolkit Style for questionary menus:
+    - Green bold separators to clearly separate sections
+    - Orange bold headers/questions/actions to isolate them from regular flag rows
+    - Cyan highlight/pointer for active cursor tracking"""
+    if os.environ.get("NO_COLOR") or not getattr(sys.stdout, "isatty", lambda: False)():
+        return None
+    style_cls = getattr(q, "Style", None)
+    if style_cls is None:
+        try:
+            from prompt_toolkit.styles import Style as style_cls
+        except ImportError:
+            return None
+    try:
+        return style_cls([
+            ("qmark", "fg:#4ade80 bold"),
+            ("question", "fg:#ff9f1c bold"),
+            ("answer", "fg:#ff9f1c bold"),
+            ("pointer", "fg:#38bdf8 bold"),
+            ("highlighted", "fg:#38bdf8 bold"),
+            ("selected", "fg:#4ade80 bold"),
+            ("separator", "fg:#4ade80 bold"),
+            ("instruction", "fg:ansibrightblack"),
+            ("action", "fg:#ff9f1c bold"),
+        ])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _action_choice(q, label: str, value: str, use_color: bool):
+    """Create an action menu Choice styled in orange so it stands out from regular flag text."""
+    if use_color:
+        return q.Choice(title=[("class:action", label)], value=value)
+    return q.Choice(label, value=value)
+
+
+def _tui_print(q, text: str, style_str: str = "") -> None:
+    """Print colored text via questionary.print when on a TTY, falling back safely to plain print."""
+    if style_str and getattr(sys.stdout, "isatty", lambda: False)() and not os.environ.get("NO_COLOR") and hasattr(q, "print"):
+        try:
+            q.print(text, style=style_str)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+    print(text)
+
+
+def _browse_help_flags(q, all_help: list, current: dict, style=None):
     """Let the user filter and pick any flag reported by `llama-server --help`."""
     pool = list(all_help)
     if len(pool) > 25:
@@ -2987,8 +3259,13 @@ def _browse_help_flags(q, all_help: list, current: dict):
             if not pool:
                 print(f"  No build flag matches '{flt}'.")
                 return None
-    opts = [q.Choice(f"--{k}", value=k) for k in pool] + [q.Separator(), q.Choice("<< Back", value="__back")]
-    picked = q.select(f"Select a build flag ({len(pool)}):", choices=opts).ask()
+    use_color = style is not None
+    sel_kw = {"style": style} if use_color else {}
+    opts = [q.Choice(f"--{k}", value=k) for k in pool] + [
+        q.Separator("--- Navigation ---"),
+        _action_choice(q, "<< Back", "__back", use_color),
+    ]
+    picked = q.select(f"Select a build flag ({len(pool)}):", choices=opts, **sel_kw).ask()
     if picked in (None, "__back"):
         return None
     action, new_val = _prompt_raw_flag_value(q, picked, picked in current, current.get(picked))
@@ -2996,6 +3273,135 @@ def _browse_help_flags(q, all_help: list, current: dict):
         current.pop(picked, None)
     elif action == "set":
         current[picked] = new_val
+    return picked
+
+
+def _term_width() -> int:
+    try:
+        return max(76, shutil.get_terminal_size((100, 24)).columns)
+    except Exception:  # noqa: BLE001
+        return 100
+
+
+def _trunc(text: str, width: int) -> str:
+    if width <= 3:
+        return text[:max(0, width)]
+    return text if len(text) <= width else text[:width - 3] + "..."
+
+
+def _format_setting_row(key: str, label: str, val_str: str, is_supported: bool = True, show_flag_col: bool = True) -> str:
+    """Format a setting choice into clean aligned visual columns adapted to terminal width."""
+    tw = _term_width()
+    badge = "" if is_supported else "  [not in --help]"
+    if not show_flag_col:
+        lbl_w = max(32, min(50, tw - 28))
+        return f"{_trunc(label, lbl_w):<{lbl_w}}  {val_str}{badge}"
+    key_w = 22
+    lbl_w = max(22, min(36, tw - key_w - 30))
+    return f"{_trunc(key, key_w):<{key_w}}  {_trunc(label, lbl_w):<{lbl_w}}  {val_str}{badge}"
+
+
+def _print_two_col_summary(q, current: dict, base: dict, is_global: bool) -> None:
+    """Print a compact 2-column summary of all currently configured (non-default) settings."""
+    entries = [(k, fmt(v)) for k, v in current.items() if k != "model"]
+    if not entries:
+        return
+    tw = _term_width()
+    col_w = max(34, min(52, (tw - 6) // 2))
+    _tui_print(q, f"  --- Active overrides ({len(entries)}) ---", "fg:#4ade80 bold")
+    if tw < 80 or len(entries) == 1:
+        for k, v in entries:
+            _tui_print(q, f"    {k:<22} = {_trunc(v, tw - 30)}", "fg:#ff9f1c")
+    else:
+        mid = (len(entries) + 1) // 2
+        left = entries[:mid]
+        right = entries[mid:]
+        for i in range(mid):
+            lk, lv = left[i]
+            l_cell = _trunc(f"{lk} = {lv}", col_w)
+            if i < len(right):
+                rk, rv = right[i]
+                r_cell = _trunc(f"{rk} = {rv}", col_w)
+                _tui_print(q, f"    {l_cell:<{col_w}} | {r_cell}", "fg:#ff9f1c")
+            else:
+                _tui_print(q, f"    {l_cell}", "fg:#ff9f1c")
+    if not is_global and base:
+        inh = [f"{k}={fmt(v)}" for k, v in base.items() if k not in current]
+        if inh:
+            _tui_print(q, "  Inherited from [*]: " + _trunc("  ".join(inh), max(40, tw - 24)), "fg:ansibrightblack")
+    print()
+
+
+def _group_items_by_category(items: list) -> list:
+    """Group setting tuples by CATEGORY_ORDER -> [(category_name, [items...]), ...]."""
+    buckets = {cat: [] for cat in CATEGORY_ORDER}
+    for item in items:
+        cat = setting_category(item[0])
+        buckets.setdefault(cat, []).append(item)
+    return [(cat, lst) for cat, lst in buckets.items() if lst]
+
+
+def _filter_all_flags(q, all_items: list, current: dict, meta: dict, base: dict, show_fn, flags, style=None):
+    """Filter across ALL flags (Basic + Advanced + Expert + --help) and edit the chosen one."""
+    flt = q.text(f"Filter {len(all_items)} flags (e.g. load, lazy, tensor, device, moe, dry):").ask()
+    if flt is None:
+        return None
+    flt = flt.strip().lower().lstrip("-")
+    matches = [
+        item for item in all_items
+        if not flt
+        or flt in item[0].lower()
+        or flt in item[1].lower()
+        or flt in setting_category(item[0]).lower()
+    ]
+    if not matches:
+        print(f"  No flag matches '{flt}'.")
+        return None
+    use_color = style is not None
+    sel_kw = {"style": style} if use_color else {}
+    opts = [
+        q.Choice(
+            _format_setting_row(key, label, show_fn(key), is_supported=flag_supported(flags, key)),
+            value=key,
+        )
+        for key, label, *_ in matches
+    ]
+    opts += [
+        q.Separator("--- Navigation ---"),
+        _action_choice(q, "<< Back", "__back", use_color),
+    ]
+    picked = q.select(f"Matching flags ({len(matches)}):", choices=opts, **sel_kw).ask()
+    if picked in (None, "__back"):
+        return None
+    item = next(x for x in matches if x[0] == picked)
+    _prompt_setting_edit(q, item, current, meta, base)
+    return picked
+
+
+def _edit_only_set_flags(q, all_items: list, current: dict, meta: dict, base: dict, show_fn, flags, style=None):
+    """Quick view showing only flags currently set on this section (easy review/unset)."""
+    set_items = [it for it in all_items if it[0] in current]
+    if not set_items:
+        print("  No custom flags are currently set on this section.")
+        return None
+    use_color = style is not None
+    sel_kw = {"style": style} if use_color else {}
+    opts = [
+        q.Choice(
+            _format_setting_row(key, label, show_fn(key), is_supported=flag_supported(flags, key)),
+            value=key,
+        )
+        for key, label, *_ in set_items
+    ]
+    opts += [
+        q.Separator("--- Navigation ---"),
+        _action_choice(q, "<< Back", "__back", use_color),
+    ]
+    picked = q.select(f"Currently set flags ({len(set_items)}):", choices=opts, **sel_kw).ask()
+    if picked in (None, "__back"):
+        return None
+    item = next(x for x in set_items if x[0] == picked)
+    _prompt_setting_edit(q, item, current, meta, base)
     return picked
 
 
@@ -3017,8 +3423,15 @@ def _add_custom_flag(q, current: dict):
 
 def edit_section(cp, name: str, meta: dict) -> bool:
     """Interactive 3-tier editor (Basic -> Advanced -> Expert).
+    - Basic   : clean daily-driver list.
+    - Advanced: grouped by category with aligned flag/description/value columns + quick filter.
+    - Expert  : ALL flags open (switchable between Category Hub and Flat All-Flags view) + [not in --help] badges.
+    - Visuals : green section separators, orange model summary & action items for instant scanability.
     True = the section in `cp` was changed (caller saves the INI)."""
     q = require_questionary()
+    style = _tui_style(q)
+    use_color = style is not None
+    sel_kw = {"style": style} if use_color else {}
 
     flags = server_flags()
     n_gpu, vram = gpu_info()
@@ -3030,33 +3443,48 @@ def edit_section(cp, name: str, meta: dict) -> bool:
         original = {"model": ini_path(meta["path"]), **meta.get("gguf_defaults", {})}
     current = dict(original)
 
+    print()
     if is_global:
-        print("\n  [*]  global hardware defaults (apply to every model that does not set its own)")
-        print("  tip: keep ctx-size and sampling OUT of here; they come per model from its GGUF")
+        _tui_print(q, "  --- [*] Global Hardware Defaults ---", "fg:#4ade80 bold")
+        _tui_print(q, "  Applies to every model that does not override a setting itself.", "fg:#ff9f1c")
+        _tui_print(q, "  tip: keep ctx-size and sampling OUT of here; they come per model from its GGUF", "fg:#ff9f1c")
         if "ctx-size" in current:
-            print(f"  ! ctx-size = {current['ctx-size']} here is forced on every model without its own value")
+            _tui_print(q, f"  ! ctx-size = {current['ctx-size']} here is forced on every model without its own value", "fg:ansiyellow bold")
     else:
-        print(f"\n  {name}")
-        print(f"  arch={meta['arch']}  size={meta['size_gb']} GB  layers={meta['blocks']}  "
-              f"experts={meta['experts'] or '-'}  max ctx={meta['ctx_train']}")
+        _tui_print(q, f"  === {name} ===", "fg:#ff9f1c bold")
+        _tui_print(
+            q,
+            f"  arch={meta['arch']}  size={meta['size_gb']} GB  layers={meta['blocks']}  "
+            f"experts={meta['experts'] or '-'}  max ctx={meta['ctx_train']}",
+            "fg:#ff9f1c",
+        )
         if meta.get("gguf_defaults"):
-            print("  from GGUF: " + "  ".join(f"{k}={v}" for k, v in meta["gguf_defaults"].items()))
+            _tui_print(q, "  from GGUF: " + "  ".join(f"{k}={v}" for k, v in meta["gguf_defaults"].items()), "fg:#ff9f1c")
     if vram:
-        print(f"  VRAM total: {vram} GB across {n_gpu} GPU(s)")
+        _tui_print(q, f"  VRAM total: {vram} GB across {n_gpu} GPU(s)", "fg:#ff9f1c")
         if not is_global:
             left = max(0.0, round(vram - meta["size_gb"] - 0.8, 1))
-            print(f"  rough VRAM left for KV cache + buffers: ~{left} GB (weights + ~0.8 GB runtime overhead; "
-                  "check with nvidia-smi)")
+            _tui_print(
+                q,
+                f"  rough VRAM left for KV cache + buffers: ~{left} GB (weights + ~0.8 GB runtime overhead; "
+                "check with nvidia-smi)",
+                "fg:#ff9f1c",
+            )
         if not is_global and meta["size_gb"] > vram * 0.85:
-            print("  ! weights are close to or above VRAM: expect to need CPU offload (n-gpu-layers / n-cpu-moe)")
+            _tui_print(q, "  ! weights are close to or above VRAM: expect to need CPU offload (n-gpu-layers / n-cpu-moe)", "fg:ansiyellow bold")
     if not is_global and meta.get("blocks") and int(meta["blocks"]) >= 99:
         eff_ngl = current.get("n-gpu-layers") or base.get("n-gpu-layers")
         if eff_ngl == "99":
-            print(f"  ! n-gpu-layers is 99, which is below this model's {meta['blocks']} layers "
-                  "(some layers stay on CPU; use 999 for all layers)")
+            _tui_print(
+                q,
+                f"  ! n-gpu-layers is 99, which is below this model's {meta['blocks']} layers "
+                "(some layers stay on CPU; use 999 for all layers)",
+                "fg:ansiyellow bold",
+            )
     if flags is None:
-        print("  ! could not read llama-server --help: showing all settings")
+        _tui_print(q, "  ! could not read llama-server --help: showing all settings", "fg:ansiyellow bold")
     print()
+    _print_two_col_summary(q, current, base, is_global)
 
     def show(key):
         if key in current:
@@ -3064,43 +3492,144 @@ def edit_section(cp, name: str, meta: dict) -> bool:
         return f"(default: {fmt(base[key])})" if key in base else "(default)"
 
     target = "the global section" if is_global else "this model"
-    tier = "basic"
+    tier = "basic"              # "basic" | "advanced" | "expert"
+    expert_view = "categories"  # "categories" (recommended hub) | "flat" (all flags open together)
+    active_cat = None           # when inside a category from Expert Hub
     last_by_tier = {"basic": None, "advanced": None, "expert": None}
 
     while True:
         tiers = build_tiered_settings(meta, flags, n_gpu, current=current, is_global=is_global)
-        items = tiers[tier]
+        help_items = [
+            (k, f"build flag (--{k})", "expert_raw", None,
+             "Build flag from llama-server --help (leave empty to unset; use true/false for boolean flags)")
+            for k in tiers["all_help"]
+        ]
+        # Unified Expert pool: Basic + Advanced + Expert overrides + ALL --help flags
+        all_expert_items = []
+        seen_keys = set()
+        for grp in (tiers["basic"], tiers["advanced"], tiers["expert"], help_items):
+            for it in grp:
+                if it[0] not in seen_keys:
+                    seen_keys.add(it[0])
+                    all_expert_items.append(it)
+
         adv_set = sum(1 for item in tiers["advanced"] if item[0] in current)
-        exp_set = sum(1 for item in tiers["expert"] if item[0] in current)
+        total_set = sum(1 for k in current if k != "model")
 
-        choices = [q.Choice(f"{label:<52} {show(key)}", value=key) for key, label, *_ in items]
-
-        if tier == "expert":
-            choices.append(q.Separator())
-            if tiers["all_help"]:
-                choices.append(q.Choice(f"Browse all build flags from --help ({len(tiers['all_help'])} more)...",
-                                        value="__browse_help"))
-            choices.append(q.Choice("+ Add custom flag (key = value)...", value="__add_custom"))
-
-        choices.append(q.Separator())
-        choices.append(q.Choice("SAVE and exit", value="__save"))
         if tier == "basic":
+            items = tiers["basic"]
+            choices = [q.Separator(f"--- Basic ({len(items)}) ---")]
+            choices += [
+                q.Choice(_format_setting_row(key, label, show(key), show_flag_col=True), value=key)
+                for key, label, *_ in items
+            ]
+            choices.append(q.Separator("--- Actions ---"))
+            choices.append(_action_choice(q, "SAVE and exit", "__save", use_color))
             adv_note = f"  ({adv_set} set)" if adv_set else ""
-            choices.append(q.Choice(f"Advanced >>{adv_note}", value="__to_advanced"))
-        elif tier == "advanced":
-            exp_note = f"  ({exp_set} set)" if exp_set else ""
-            choices.append(q.Choice(f"Expert >>{exp_note}", value="__to_expert"))
-            choices.append(q.Choice("<< Back to Basic", value="__to_basic"))
-        else:
-            choices.append(q.Choice("<< Back to Advanced", value="__to_advanced"))
-            choices.append(q.Choice("<< Back to Basic", value="__to_basic"))
-        choices.append(q.Choice("cancel (discard changes)", value="__cancel"))
+            choices.append(_action_choice(q, f"Advanced >>{adv_note}", "__to_advanced", use_color))
+            choices.append(_action_choice(
+                q, f"Expert (All {len(all_expert_items)} flags) >>  ({total_set} set)", "__to_expert", use_color
+            ))
+            choices.append(_action_choice(q, "cancel (discard changes)", "__cancel", use_color))
+            prompt_title = f"[Basic] Settings for {target} ({len(items)}):"
 
-        tier_title = {"basic": "Basic", "advanced": "Advanced", "expert": "Expert (all flags)"}[tier]
-        valid_values = {c.value for c in choices if hasattr(c, "value")}
+        elif tier == "advanced":
+            items = tiers["advanced"]
+            choices = [
+                q.Separator("--- Actions ---"),
+                _action_choice(q, "SAVE and exit", "__save", use_color),
+                _action_choice(q, f"Filter / search ({len(items)} Advanced flags)...", "__filter_adv", use_color),
+                _action_choice(q, f"Show only set flags ({total_set} set)", "__only_set", use_color),
+                _action_choice(q, f"Expert (All {len(all_expert_items)} flags) >>", "__to_expert", use_color),
+                _action_choice(q, "<< Back to Basic", "__to_basic", use_color),
+                _action_choice(q, "cancel (discard changes)", "__cancel", use_color),
+            ]
+            for cat_name, cat_items in _group_items_by_category(items):
+                cat_set = sum(1 for it in cat_items if it[0] in current)
+                cat_note = f", {cat_set} set" if cat_set else ""
+                choices.append(q.Separator(f"--- {cat_name} ({len(cat_items)}{cat_note}) ---"))
+                for key, label, *_ in cat_items:
+                    choices.append(q.Choice(
+                        _format_setting_row(key, label, show(key), is_supported=flag_supported(flags, key)),
+                        value=key,
+                    ))
+            prompt_title = f"[Advanced] Settings for {target} ({len(items)}):"
+
+        else:  # tier == "expert"
+            grouped_all = _group_items_by_category(all_expert_items)
+            if expert_view == "categories" and active_cat is None:
+                items = all_expert_items
+                choices = [
+                    q.Separator("--- Actions ---"),
+                    _action_choice(q, "SAVE and exit", "__save", use_color),
+                    _action_choice(q, f"Filter / search ALL {len(all_expert_items)} flags...", "__filter_all", use_color),
+                    _action_choice(q, f"Show only set flags ({total_set} set)  [2-col summary]", "__only_set", use_color),
+                    _action_choice(q, f"Open ALL {len(all_expert_items)} flags in one flat list >>", "__exp_flat", use_color),
+                    _action_choice(q, "+ Add custom flag (key = value)...", "__add_custom", use_color),
+                    _action_choice(q, "<< Back to Basic", "__to_basic", use_color),
+                    _action_choice(q, "<< Back to Advanced", "__to_advanced", use_color),
+                    _action_choice(q, "cancel (discard changes)", "__cancel", use_color),
+                    q.Separator("--- Expert Categories (pick a group) ---"),
+                ]
+                for cat_name, cat_items in grouped_all:
+                    cat_set = sum(1 for it in cat_items if it[0] in current)
+                    unsup = sum(1 for it in cat_items if not flag_supported(flags, it[0]))
+                    set_s = f"{cat_set} set / " if cat_set else ""
+                    unsup_s = f"  ({unsup} not in --help)" if unsup else ""
+                    choices.append(q.Choice(
+                        f"{cat_name:<28}  [{set_s}{len(cat_items)} flags]{unsup_s}",
+                        value=f"__cat:{cat_name}",
+                    ))
+                prompt_title = f"[Expert - Categories] All {len(all_expert_items)} flags for {target}:"
+
+            elif expert_view == "categories" and active_cat is not None:
+                cat_map = dict(grouped_all)
+                items = cat_map.get(active_cat, [])
+                choices = [
+                    q.Separator("--- Actions ---"),
+                    _action_choice(q, "<< Back to Expert Categories", "__exp_hub", use_color),
+                    _action_choice(q, "SAVE and exit", "__save", use_color),
+                    _action_choice(q, f"Filter / search ALL {len(all_expert_items)} flags...", "__filter_all", use_color),
+                    _action_choice(q, "+ Add custom flag (key = value)...", "__add_custom", use_color),
+                    q.Separator(f"--- {active_cat} ({len(items)}) ---"),
+                ]
+                for key, label, *_ in items:
+                    choices.append(q.Choice(
+                        _format_setting_row(key, label, show(key), is_supported=flag_supported(flags, key)),
+                        value=key,
+                    ))
+                prompt_title = f"[Expert > {active_cat}] Settings for {target} ({len(items)}):"
+
+            else:  # expert_view == "flat"
+                items = all_expert_items
+                choices = [
+                    q.Separator("--- Actions ---"),
+                    _action_choice(q, "SAVE and exit", "__save", use_color),
+                    _action_choice(q, f"Filter / search ALL {len(items)} flags...", "__filter_all", use_color),
+                    _action_choice(q, f"Show only set flags ({total_set} set)", "__only_set", use_color),
+                    _action_choice(q, "Switch to Category view (easier browsing)", "__exp_hub", use_color),
+                    _action_choice(q, "+ Add custom flag (key = value)...", "__add_custom", use_color),
+                    _action_choice(q, "<< Back to Basic", "__to_basic", use_color),
+                    _action_choice(q, "<< Back to Advanced", "__to_advanced", use_color),
+                    _action_choice(q, "cancel (discard changes)", "__cancel", use_color),
+                ]
+                for cat_name, cat_items in grouped_all:
+                    cat_set = sum(1 for it in cat_items if it[0] in current)
+                    cat_note = f", {cat_set} set" if cat_set else ""
+                    choices.append(q.Separator(f"--- {cat_name} ({len(cat_items)}{cat_note}) ---"))
+                    for key, label, *_ in cat_items:
+                        choices.append(q.Choice(
+                            _format_setting_row(key, label, show(key), is_supported=flag_supported(flags, key)),
+                            value=key,
+                        ))
+                prompt_title = f"[Expert - ALL Flags] Settings for {target} ({len(items)}):"
+
+        valid_values = {
+            c.value for c in choices
+            if hasattr(c, "value") and not isinstance(c, q.Separator)
+        }
         default_pick = last_by_tier[tier] if last_by_tier[tier] in valid_values else None
-        pick = q.select(f"[{tier_title}] Settings for {target} ({len(items)}):", choices=choices,
-                        default=default_pick).ask()
+        pick = q.select(prompt_title, choices=choices, default=default_pick, **sel_kw).ask()
 
         if pick in (None, "__cancel"):  # None = Ctrl+C
             if current != original and q.confirm("Discard your changes?", default=False).ask() is False:
@@ -3119,15 +3648,48 @@ def edit_section(cp, name: str, meta: dict) -> bool:
             break
         if pick == "__to_basic":
             tier = "basic"
+            active_cat = None
             continue
         if pick == "__to_advanced":
             tier = "advanced"
+            active_cat = None
             continue
         if pick == "__to_expert":
             tier = "expert"
+            active_cat = None
+            continue
+        if pick == "__exp_hub":
+            tier = "expert"
+            expert_view = "categories"
+            active_cat = None
+            continue
+        if pick == "__exp_flat":
+            tier = "expert"
+            expert_view = "flat"
+            active_cat = None
+            continue
+        if isinstance(pick, str) and pick.startswith("__cat:"):
+            active_cat = pick[len("__cat:"):]
+            last_by_tier["expert"] = None
+            continue
+        if pick == "__filter_adv":
+            added_k = _filter_all_flags(q, tiers["advanced"], current, meta, base, show, flags, style=style)
+            if added_k:
+                last_by_tier["advanced"] = added_k
+            continue
+        if pick == "__filter_all":
+            added_k = _filter_all_flags(q, all_expert_items, current, meta, base, show, flags, style=style)
+            if added_k:
+                last_by_tier["expert"] = added_k
+            continue
+        if pick == "__only_set":
+            _print_two_col_summary(q, current, base, is_global)
+            added_k = _edit_only_set_flags(q, all_expert_items, current, meta, base, show, flags, style=style)
+            if added_k:
+                last_by_tier[tier] = added_k
             continue
         if pick == "__browse_help":
-            added_k = _browse_help_flags(q, tiers["all_help"], current)
+            added_k = _browse_help_flags(q, tiers["all_help"], current, style=style)
             if added_k:
                 last_by_tier["expert"] = added_k
             continue
@@ -3716,7 +4278,7 @@ def _resolve_section_target(cp, target: str) -> str:
     die(f"No model matches '{target}'. Run --list to see available models.")
 
 
-def _serialize_tier_items(items: list, current: dict, base: dict) -> list:
+def _serialize_tier_items(items: list, current: dict, base: dict, flags=None) -> list:
     out = []
     for key, label, kind, spec, hint in items:
         present = key in current
@@ -3726,6 +4288,8 @@ def _serialize_tier_items(items: list, current: dict, base: dict) -> list:
         out.append({
             "key": key,
             "label": label,
+            "category": setting_category(key),
+            "supported": flag_supported(flags, key),
             "kind": kind,
             "choices": list(spec) if isinstance(spec, (list, tuple)) else None,
             "path_kind": spec if kind == "path" else None,
@@ -3785,9 +4349,9 @@ def cmd_inspect(name: str = "*", as_json: bool = False):
         "current": current,
         "inherited": base,
         "tiers": {
-            "basic": _serialize_tier_items(tiers["basic"], current, base),
-            "advanced": _serialize_tier_items(tiers["advanced"], current, base),
-            "expert": _serialize_tier_items(tiers["expert"], current, base),
+            "basic": _serialize_tier_items(tiers["basic"], current, base, flags=flags),
+            "advanced": _serialize_tier_items(tiers["advanced"], current, base, flags=flags),
+            "expert": _serialize_tier_items(tiers["expert"], current, base, flags=flags),
             "all_help": tiers["all_help"],
         },
         "warnings": kv_warnings(current, base),
